@@ -3,7 +3,7 @@
   <g fill="none" stroke="#8da2c9" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
     <path d="M96 96H416V416H176V176H336V336H256V256"/>
   </g>
-  <circle cx="256" cy="256" r="30" fill="#ffb347"/>
   <circle cx="256" cy="256" r="58" fill="#ffb347" opacity=".2"/>
+  <circle cx="256" cy="256" r="30" fill="#ffb347"/>
   <circle cx="416" cy="416" r="22" fill="#4fd6a8"/>
 </svg>

@@ -150,30 +150,35 @@
   @keyframes pop { from { opacity: 0; transform: scale(0.92) translateY(8px); } to { opacity: 1; transform: none; } }
 
   @media (max-width: 760px) {
-    body { padding-block: 14px 24px; }
-    .app {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "head" "stats" "board" "ctrl";
-      grid-template-rows: auto;
-      gap: 12px;
-    }
-    h1 { font-size: 1.4rem; }
-    .seg { width: 100%; } .seg button { flex: 1; }
-    .stage { width: min(100%, calc(100dvh - 330px)); min-width: 280px; }
-    .ctrl { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+    /* Phone layout: everything fits one screen, board takes the leftover space, big pad sits under the thumbs */
+    html, body { height: 100%; }
+    body { height: 100dvh; min-height: 0; overflow: hidden; }
+    .app { height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+    header { order: 0; flex-wrap: nowrap; gap: 10px; }
+    .stats { order: 1; gap: 6px; }
+    .board { order: 2; flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: center; }
+    .ctrl { order: 3; gap: 10px; }
+    h1 { font-size: 1.2rem; white-space: nowrap; } h1 small { display: none; }
+    .seg { padding: 3px; gap: 2px; border-radius: 12px; flex: none; }
+    .seg button { padding: 6px 10px; min-height: 42px; }
+    .stat { padding: 6px 10px; } .stat dd { font-size: 1.05rem; margin-top: 0; }
+    .stage { width: min(100cqw, 100cqh); min-width: 0; border-radius: 16px; }
+    .actions { grid-template-columns: 1fr 1fr; gap: 8px; }
     .hints { display: none; }
-    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); }
-    .btn { padding: 0 12px; gap: 8px; }
-    .btn-toggle { font-size: 0.92rem; }
+    .btn { padding: 0 12px; gap: 8px; min-height: 46px; }
+    .btn-toggle { font-size: 0.88rem; white-space: nowrap; gap: 6px; padding: 0 10px; }
+    .dpad { --k: clamp(50px, 8.6dvh, 78px); grid-template-columns: repeat(3, var(--k)); grid-template-rows: repeat(3, var(--k)); gap: 8px; touch-action: none; margin-inline: auto; }
+    .dpad button { border-radius: 18px; }
+    .dpad svg { width: 32px; height: 32px; }
   }
-  @media (max-width: 760px) and (max-height: 700px) { .stage { min-width: 250px; } }
   @media (prefers-reduced-motion: reduce) { .card { animation: none; } * { transition: none !important; } }
 </style>
 <style>
   /* App-mode additions: clear the iPhone notch and home bar, stop pull-to-refresh bounce */
+  body { margin: 0; }
   html { -webkit-text-size-adjust: 100%; overscroll-behavior: none; background: #0c0f16; }
   body { -webkit-touch-callout: none; padding-top: calc(20px + env(safe-area-inset-top, 0px)); padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
-  @media (max-width: 760px) { body { padding-top: calc(14px + env(safe-area-inset-top, 0px)); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); } }
+  @media (max-width: 760px) { body { padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); } }
 </style>
 </head>
 <body>
@@ -572,31 +577,51 @@
     else if (e.key === 'n' || e.key === 'N') { newMaze(); }
   });
 
-  // D-pad with press-and-hold repeat
-  let holdTimer = 0, holdInt = 0;
-  const stopHold = () => { clearTimeout(holdTimer); clearInterval(holdInt); document.querySelectorAll('.dpad .down').forEach((b) => b.classList.remove('down')); };
-  document.querySelectorAll('.dpad button').forEach((b) => {
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      stopHold();
-      b.classList.add('down');
-      move(b.dataset.dir);
-      holdTimer = setTimeout(() => { holdInt = setInterval(() => move(b.dataset.dir), 110); }, 280);
-    });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stopHold));
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  // D-pad: press and hold to repeat; slide your thumb to another arrow to change direction without lifting
+  let holdTimer = 0, holdInt = 0, activeBtn = null;
+  const dpad = document.getElementById('dpad');
+  const stopHold = () => { clearTimeout(holdTimer); clearInterval(holdInt); dpad.querySelectorAll('.down').forEach((b) => b.classList.remove('down')); };
+  const release = () => { activeBtn = null; stopHold(); };
+  const press = (b) => {
+    stopHold(); activeBtn = b; b.classList.add('down');
+    move(b.dataset.dir);
+    holdTimer = setTimeout(() => { holdInt = setInterval(() => move(b.dataset.dir), 95); }, 240);
+  };
+  dpad.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    e.preventDefault();
+    try { dpad.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+    press(b);
   });
-  window.addEventListener('blur', stopHold);
+  dpad.addEventListener('pointermove', (e) => {
+    if (!activeBtn) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    const b = hit && hit.closest ? hit.closest('.dpad button') : null;
+    if (b && b !== activeBtn) press(b);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => dpad.addEventListener(ev, release));
+  dpad.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('blur', release);
 
-  // Swipe on the board
-  let touch = null;
-  el.cv.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') touch = { x: e.clientX, y: e.clientY }; });
-  el.cv.addEventListener('pointerup', (e) => {
-    if (!touch) return;
-    const dx = e.clientX - touch.x, dy = e.clientY - touch.y; touch = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  // Drag on the board: slide a finger and the dot follows, one cell per cell-width of travel
+  let drag = null;
+  el.cv.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { el.cv.setPointerCapture(e.pointerId); } catch { /* not supported */ }
   });
+  el.cv.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const step = Math.max(16, ((size - Math.max(12, size * 0.03) * 2) / state.n) * 0.8);
+    let dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    for (let i = 0; i < 4 && Math.max(Math.abs(dx), Math.abs(dy)) >= step; i++) {
+      if (Math.abs(dx) > Math.abs(dy)) { move(dx > 0 ? 'right' : 'left'); drag.x += Math.sign(dx) * step; }
+      else { move(dy > 0 ? 'down' : 'up'); drag.y += Math.sign(dy) * step; }
+      dx = e.clientX - drag.x; dy = e.clientY - drag.y;
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach((ev) => el.cv.addEventListener(ev, () => { drag = null; }));
 
   function toggleSolution() {
     state.showSol = !state.showSol;
